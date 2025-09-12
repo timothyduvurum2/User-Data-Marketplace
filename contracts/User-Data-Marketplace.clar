@@ -6,6 +6,13 @@
 (define-constant err-already-exists (err u104))
 (define-constant err-invalid-price (err u105))
 
+(define-constant err-already-rated (err u106))
+(define-constant err-invalid-rating (err u107))
+
+(define-data-var next-stream-id uint u1)
+(define-data-var next-purchase-id uint u1)
+(define-data-var platform-fee-percent uint u5)
+
 (define-map data-streams uint {
   provider: principal,
   title: (string-ascii 64),
@@ -25,10 +32,6 @@
 })
 
 (define-map user-access {buyer: principal, stream-id: uint} bool)
-
-(define-data-var next-stream-id uint u1)
-(define-data-var next-purchase-id uint u1)
-(define-data-var platform-fee-percent uint u5)
 
 (define-read-only (get-data-stream (stream-id uint))
   (map-get? data-streams stream-id)
@@ -172,4 +175,61 @@
 
 (define-read-only (get-user-purchases (buyer principal))
   (ok true)
+)
+
+(define-map stream-ratings {stream-id: uint, buyer: principal} {
+  rating: uint,
+  rated-at: uint
+})
+
+(define-map stream-stats uint {
+  total-ratings: uint,
+  rating-sum: uint,
+  average-rating: uint
+})
+
+(define-read-only (get-stream-rating (stream-id uint) (buyer principal))
+  (map-get? stream-ratings {stream-id: stream-id, buyer: buyer})
+)
+
+(define-read-only (get-stream-stats (stream-id uint))
+  (map-get? stream-stats stream-id)
+)
+
+(define-read-only (get-average-rating (stream-id uint))
+  (match (map-get? stream-stats stream-id)
+    stats (get average-rating stats)
+    u0
+  )
+)
+
+(define-public (rate-data-stream (stream-id uint) (rating uint))
+  (let (
+    (stream (unwrap! (map-get? data-streams stream-id) err-not-found))
+    (existing-rating (map-get? stream-ratings {stream-id: stream-id, buyer: tx-sender}))
+    (current-stats (default-to {total-ratings: u0, rating-sum: u0, average-rating: u0} 
+                               (map-get? stream-stats stream-id)))
+  )
+    (asserts! (has-access tx-sender stream-id) err-unauthorized)
+    (asserts! (and (>= rating u1) (<= rating u5)) err-invalid-rating)
+    (asserts! (is-none existing-rating) err-already-rated)
+    
+    (map-set stream-ratings {stream-id: stream-id, buyer: tx-sender} {
+      rating: rating,
+      rated-at: stacks-block-height
+    })
+    
+    (let (
+      (new-total (+ (get total-ratings current-stats) u1))
+      (new-sum (+ (get rating-sum current-stats) rating))
+      (new-average (/ (* new-sum u100) new-total))
+    )
+      (map-set stream-stats stream-id {
+        total-ratings: new-total,
+        rating-sum: new-sum,
+        average-rating: new-average
+      })
+    )
+    (ok true)
+  )
 )
