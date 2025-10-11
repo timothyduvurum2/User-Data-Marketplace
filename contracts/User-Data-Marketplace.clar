@@ -233,3 +233,56 @@
     (ok true)
   )
 )
+
+(define-map provider-reputation principal {
+  total-streams: uint,
+  active-streams: uint,
+  total-revenue: uint,
+  total-purchases: uint,
+  reputation-score: uint
+})
+
+(define-read-only (get-provider-reputation (provider principal))
+  (default-to 
+    {total-streams: u0, active-streams: u0, total-revenue: u0, total-purchases: u0, reputation-score: u0}
+    (map-get? provider-reputation provider)
+  )
+)
+
+(define-private (initialize-provider (provider principal))
+  (if (is-none (map-get? provider-reputation provider))
+    (map-set provider-reputation provider {
+      total-streams: u0,
+      active-streams: u0,
+      total-revenue: u0,
+      total-purchases: u0,
+      reputation-score: u0
+    })
+    true
+  )
+)
+
+(define-private (update-provider-reputation 
+  (provider principal) 
+  (revenue-delta uint) 
+  (purchase-delta uint)
+  (stream-delta uint)
+  (active-delta uint)
+)
+  (let (
+    (current-rep (get-provider-reputation provider))
+    (new-revenue (+ (get total-revenue current-rep) revenue-delta))
+    (new-purchases (+ (get total-purchases current-rep) purchase-delta))
+    (new-streams (+ (get total-streams current-rep) stream-delta))
+    (new-active (+ (get active-streams current-rep) active-delta))
+    (new-score (+ (/ new-revenue u10000) (* new-purchases u10)))
+  )
+    (map-set provider-reputation provider {
+      total-streams: new-streams,
+      active-streams: new-active,
+      total-revenue: new-revenue,
+      total-purchases: new-purchases,
+      reputation-score: new-score
+    })
+  )
+)
