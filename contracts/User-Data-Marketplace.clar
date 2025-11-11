@@ -286,3 +286,68 @@
     })
   )
 )
+
+
+(define-map provider-verification principal {
+  is-verified: bool,
+  verified-at: uint,
+  revoked-at: uint
+})
+
+(define-read-only (is-provider-verified (provider principal))
+  (match (map-get? provider-verification provider)
+    verification-data (get is-verified verification-data)
+    false
+  )
+)
+
+(define-read-only (get-verification-details (provider principal))
+  (map-get? provider-verification provider)
+)
+
+(define-read-only (get-stream-with-verification (stream-id uint))
+  (match (map-get? data-streams stream-id)
+    stream-data 
+      (let (
+        (provider-verified (is-provider-verified (get provider stream-data)))
+      )
+        (ok {
+          stream: stream-data,
+          provider-verified: provider-verified
+        })
+      )
+    err-not-found
+  )
+)
+
+(define-public (grant-verification-badge (provider principal))
+  (begin
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (map-set provider-verification provider {
+      is-verified: true,
+      verified-at: stacks-block-height,
+      revoked-at: u0
+    })
+    (ok true)
+  )
+)
+
+(define-public (revoke-verification-badge (provider principal))
+  (begin
+    (asserts! (is-eq tx-sender contract-owner) err-owner-only)
+    (match (map-get? provider-verification provider)
+      existing-verification
+        (map-set provider-verification provider {
+          is-verified: false,
+          verified-at: (get verified-at existing-verification),
+          revoked-at: stacks-block-height
+        })
+      (map-set provider-verification provider {
+        is-verified: false,
+        verified-at: u0,
+        revoked-at: stacks-block-height
+      })
+    )
+    (ok true)
+  )
+)
